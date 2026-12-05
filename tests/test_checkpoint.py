@@ -76,9 +76,12 @@ def test_checkpoint_notice_fades():
     s = state(MemoryStorage())
     kill_boss(s, BOSS_EVERY)
     s.enemies = []
+    s.chronicle.animation = 0.0  # la recompensa sale después de la animación de victoria
     s.update(DT)
     assert s.skill_reward.choosing  # la recompensa del jefe pausa el juego (carta 25)
     s.choose(0)
+    s.update(DT)
+    s.close_page()  # después, la página del libro de guardia (carta 44)
     for _ in range(round(config.CHECKPOINT_NOTICE_TIME / DT) + 5):
         s.update(DT)
     assert s.checkpoint_notice == 0
@@ -177,7 +180,12 @@ def test_coins_are_not_banked_twice_when_continuing_and_dying_again():
 def test_menu_without_progress_has_no_continue():
     s = state(MemoryStorage())
     s.show_menu()
-    assert s.main_menu.items == [MenuOption.PLAY, MenuOption.SHOP, MenuOption.LANGUAGE]
+    assert s.main_menu.items == [
+        MenuOption.PLAY,
+        MenuOption.SHOP,
+        MenuOption.STORY,
+        MenuOption.LANGUAGE,
+    ]
     assert menu_labels(s)[MenuOption.PLAY] == "Jugar"
 
 
@@ -190,6 +198,8 @@ def test_new_game_asks_confirmation_and_cancel_keeps_progress():
         MenuOption.CONTINUE,
         MenuOption.PLAY,
         MenuOption.SHOP,
+        MenuOption.STORY,
+        MenuOption.BOOK,  # el jefe dejó su página del libro de guardia (carta 44)
         MenuOption.LANGUAGE,
     ]
     assert menu_labels(s)[MenuOption.PLAY] == "Partida nueva"
@@ -223,7 +233,10 @@ def test_confirmed_new_game_clears_run_but_keeps_coins_and_shop():
     handle_event(s, key(pygame.K_RETURN))
     assert s.screen is Screen.PLAYING and s.game_level.level == 1
     reloaded = state(storage)
-    assert reloaded.profile == SaveData(coins=50, shop_levels={"damage": 2})
+    # El libro y el récord no son de la partida: quedan (carta 44)
+    assert reloaded.profile == SaveData(
+        coins=50, shop_levels={"damage": 2}, book=(10,), best_level=11
+    )
     assert not reloaded.has_progress
 
 
@@ -244,7 +257,7 @@ def test_v1_save_migrates_keeping_coins_and_shop():
     v1 = json.dumps({"version": 1, "coins": 33, "shop_levels": {"damage": 2, "max_hp": 1}})
     data = SaveStore(MemoryStorage(v1)).load()
     assert data == SaveData(coins=33, shop_levels={"damage": 2, "max_hp": 1})
-    assert data.version == SAVE_VERSION == 5
+    assert data.version == SAVE_VERSION == 7
     assert data.checkpoint is None and data.progress is None
 
 

@@ -31,7 +31,7 @@ from game.input import (
 )
 from game.menu import ConfirmOption, MenuOption, PauseOption, Screen
 from game.state import GameState
-from game.ui import menu_button_rects, shop_row_rects, upgrade_card_rects
+from game.ui import main_menu_rects, menu_button_rects, shop_row_rects, upgrade_card_rects
 
 MOUSE_EVENTS = (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN)
 
@@ -126,8 +126,42 @@ def _handle_main_menu(state: GameState, event: pygame.event.Event) -> None:
     _navigate(
         event,
         menu,
-        _button_rects(len(menu.items)),
+        main_menu_rects(config.SCREEN_WIDTH, config.SCREEN_HEIGHT, len(menu.items)),
         lambda i: _MENU_ACTIONS[menu.items[i]](state),
+    )
+
+
+def _handle_intro(state: GameState, event: pygame.event.Event) -> None:
+    """Cualquier tecla o clic saltea la intro."""
+    if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+        state.skip_intro()
+
+
+def _handle_finale(state: GameState, event: pygame.event.Event) -> None:
+    """Cualquier tecla o clic saltea el final: la partida sigue."""
+    if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+        state.skip_finale()
+
+
+def _handle_book(state: GameState, event: pygame.event.Event) -> None:
+    """Libro de guardia: flechas hojean, clic pasa a la siguiente, Esc vuelve al menú."""
+    if _is_key(event, MENU_KEYS):
+        state.show_menu()
+    elif event.type == pygame.KEYDOWN and event.key in PREV_KEYS:
+        state.book.move_selection(-1)
+    elif (
+        event.type == pygame.KEYDOWN
+        and event.key in NEXT_KEYS
+        or event.type == pygame.MOUSEBUTTONDOWN
+        and event.button == 1
+    ):
+        state.book.move_selection(1)
+
+
+def _is_dismiss(event: pygame.event.Event) -> bool:
+    """Enter, Espacio o clic izquierdo: cierra un cartel (bienvenida, página del libro)."""
+    return _is_key(event, CONFIRM_KEYS) or (
+        event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
     )
 
 
@@ -161,10 +195,11 @@ def _handle_playing(state: GameState, event: pygame.event.Event) -> None:
     if state.paused:
         _handle_pause(state, event)
     elif state.welcoming:
-        if _is_key(event, CONFIRM_KEYS) or (
-            event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
-        ):
+        if _is_dismiss(event):
             state.dismiss_welcome()
+    elif state.reading:
+        if _is_dismiss(event):
+            state.close_page()
     elif state.choosing:
         _handle_choice(state, event)
     elif _is_key(event, PAUSE_KEYS):
@@ -217,6 +252,8 @@ _MENU_ACTIONS: dict[MenuOption, Callable[[GameState], None]] = {
     MenuOption.CONTINUE: GameState.continue_run,
     MenuOption.PLAY: GameState.play,
     MenuOption.SHOP: GameState.open_shop,
+    MenuOption.STORY: GameState.show_intro,
+    MenuOption.BOOK: GameState.open_book,
     MenuOption.LANGUAGE: GameState.cycle_language,
 }
 _CONFIRM_ACTIONS: dict[ConfirmOption, Callable[[GameState], None]] = {
@@ -235,4 +272,7 @@ _HANDLERS: dict[Screen, Callable[[GameState, pygame.event.Event], None]] = {
     Screen.GAME_OVER: _handle_game_over,
     Screen.SHOP: _handle_shop,
     Screen.CONFIRM_NEW: _handle_confirm_new,
+    Screen.INTRO: _handle_intro,
+    Screen.BOOK: _handle_book,
+    Screen.FINALE: _handle_finale,
 }
